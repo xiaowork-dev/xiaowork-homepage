@@ -488,11 +488,12 @@ func (a *App) publishingStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	mode := "off"
 	gate := map[string]any{"open": false, "code": "PUBLISH_DISABLED", "message": "发布功能未启用。", "authorizationId": nil, "expiresAt": nil}
-	reason := "仅允许独立本地环境，生产发布安全门槛尚未解除。"
+	reason := "预览和发布未开启。你仍可添加网站、修改内容并保存草稿。正式发布需由服务器管理员另行授权。"
 	enabled := a.publishEnabled()
 	switch {
 	case a.config.LocalPublish:
 		mode = "local"
+		reason = "仅供独立本地验收，不会修改正式网站。"
 		gate = map[string]any{"open": true, "code": "LOCAL_ONLY", "message": "独立本地验收环境。", "authorizationId": nil, "expiresAt": nil}
 	case a.config.ProductionPublish:
 		mode = "production"

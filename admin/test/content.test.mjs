@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { moveItem, projectInput, validateImageFile } from '../src/lib/content.ts'
+import {
+  moveItem,
+  projectInput,
+  validateImageFile,
+  websiteInput,
+  websiteSlug,
+} from '../src/lib/content.ts'
 
 test('项目编辑DTO保留占位真实性并剔除只读字段', () => {
   const initial = projectInput(undefined, 'website')
@@ -88,4 +94,37 @@ test('图片尺寸边界先于上传且解码资源始终释放', async (t) => {
   height = 10
   await assert.rejects(validateImageFile(file), /8,192/)
   assert.equal(closed, 3)
+})
+
+test('添加网站优先选择网站分类与品牌占位图，不默认认定上线或展示', () => {
+  const categories = [{ slug: 'tools' }, { slug: 'website' }]
+  const input = websiteInput(categories)
+  assert.equal(input.category, 'website')
+  assert.deepEqual(input.cover, { kind: 'builtin', id: 'builtin-social-share' })
+  assert.match(input.coverAlt, /占位/)
+  assert.equal(input.coverKind, 'placeholder')
+  assert.equal(input.visible || input.featured, false)
+  assert.equal(input.status, 'unconfirmed')
+  assert.equal(input.isPlaceholder, true)
+  assert.equal(websiteInput(categories.slice(0, 1)).category, 'tools')
+  assert.equal(websiteInput([]).category, '')
+})
+
+test('网站标识只取主机名，避开已有标识并遵守长度上限', () => {
+  const url = 'https://www.My--Site.example.com:443/path?x=not-in-slug#section'
+  const first = websiteSlug(url, [])
+  assert.equal(first, 'my-site-example-com')
+  assert.equal(websiteSlug(url, [{ slug: first }, { slug: first + '-2' }]), first + '-3')
+  const long = `https://${'a'.repeat(63)}.example.com`
+  const suggested = websiteSlug(long, [{ slug: 'a'.repeat(63) }])
+  assert.equal(suggested, 'a'.repeat(62) + '-2')
+  for (const input of [
+    '',
+    'https://',
+    'http://example.com',
+    'https://user@example.com',
+    'https://example.com:8443',
+  ]) {
+    assert.equal(websiteSlug(input, []), '')
+  }
 })

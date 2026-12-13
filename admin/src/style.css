@@ -960,29 +960,88 @@ input[type='file'] {
   min-height: 32px;
   padding: 5px 9px;
 }
-[aria-label='项目列表'] .data-table {
+#project-form-title,
+.project-feedback {
+  scroll-margin-top: 24px;
+}
+.project-feedback a,
+.project-options summary {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.project-options > div {
+  margin-top: 16px;
+}
+.project-list {
+  container-type: inline-size;
+}
+.project-url {
+  color: var(--accent);
+  margin: 4px 0;
+}
+.project-list .data-table {
   min-width: 760px;
   table-layout: fixed;
 }
-[aria-label='项目列表'] .data-table th:first-child {
+.project-list .data-table th:first-child {
   width: 46%;
 }
-[aria-label='项目列表'] .data-table th:nth-child(2),
-[aria-label='项目列表'] .data-table th:nth-child(4) {
+.project-list .data-table th:nth-child(2),
+.project-list .data-table th:nth-child(4) {
   width: 20%;
 }
-[aria-label='项目列表'] .data-table th:nth-child(3) {
+.project-list .data-table th:nth-child(3) {
   width: 14%;
 }
-[aria-label='项目列表'] .data-table th {
+.project-list .data-table th {
   white-space: nowrap;
 }
-[aria-label='项目列表'] .data-table td {
+.project-list .data-table td {
   vertical-align: top;
 }
-[aria-label='项目列表'] .data-table td:nth-child(2) .badge,
-[aria-label='项目列表'] .data-table td:nth-child(3) {
+.project-list .data-table td:nth-child(2) .badge,
+.project-list .data-table td:nth-child(3) {
   white-space: nowrap;
+}
+/* The available width also depends on the sidebar, not just the viewport. */
+@container (max-width: 759px) {
+  .project-list .data-table,
+  .project-list tbody {
+    display: block;
+    min-width: 0;
+  }
+  .project-list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .project-list tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 12px;
+    padding: 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .project-list tr:last-child {
+    border-bottom: 0;
+  }
+  .project-list .data-table td {
+    padding: 0;
+    border: 0;
+  }
+  .project-list td:first-child,
+  .project-list td:last-child {
+    grid-column: 1 / -1;
+  }
+  .project-list .button {
+    min-height: 42px;
+    padding-inline: 18px;
+    font-size: 13px;
+  }
 }
 .media-grid {
   display: grid;

@@ -2,6 +2,11 @@
 
 个人作品展示站，使用 Nuxt 预渲染前台、Vue 管理端和 Go / SQLite API。V1.1 系列在 `feat/v1.1-admin-p6a` 维护，生产站点为 `https://xiaoworks.com`。`main` 仍是 V1.0，不能用它更新 V1.1 实例。
 
+## V1.1.2 · 2026-12-13
+
+- 从前台页脚进入[管理后台](https://xiaoworks.com/admin/)，登录后可[添加网站](https://xiaoworks.com/admin/projects?new=website)、[修改项目和网址](https://xiaoworks.com/admin/projects)或[修改首页内容](https://xiaoworks.com/admin/settings)。手机上可直接看到编辑按钮。
+- 新建网站默认隐藏，保存仅更新草稿。发布须独立授权并先预览，再核对全站变化。详见[后台操作说明](docs/V1.1-ADMIN-USAGE.md)。
+
 ## V1.1.1 · 2026-12-13
 
 - 首页与项目列表支持本机收藏，按收藏、分类、关键词组合筛选；分类数字随筛选变化。三个内置项目使用原创主题插画，不冒充项目截图。

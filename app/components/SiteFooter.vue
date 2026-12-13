@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { siteProfile } from '~/data/site'
-import { snapshot } from '#shared/content'
+import { publication, snapshot } from '#shared/content'
 </script>
 
 <template>
@@ -14,7 +14,7 @@ import { snapshot } from '#shared/content'
           snapshot?.siteSettings.footerText ?? '用代码构建想法。'
         }}</span>
       </p>
-      <div class="flex items-center gap-6">
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
         <a
           v-if="siteProfile.githubUrl"
           :href="siteProfile.githubUrl"
@@ -38,6 +38,9 @@ import { snapshot } from '#shared/content'
             >{{ link.label }} <AppIcon name="arrow-up-right"
           /></a>
         </template>
+        <a v-if="!publication?.preview" href="/admin/" rel="nofollow" class="text-link"
+          >管理后台 <AppIcon name="arrow-right"
+        /></a>
       </div>
     </div>
   </footer>

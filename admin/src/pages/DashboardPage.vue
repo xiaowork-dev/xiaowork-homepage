@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { admin } from '../lib/admin'
+import { canCreatePublication, publicationModeLabel, publicationOperable } from '../lib/publishing'
 import type { Dashboard, PublishingStatus } from '../lib/types'
 const publishing = ref<PublishingStatus | null>(null)
 const data = ref<Dashboard | null>(null),
@@ -92,11 +93,17 @@ onMounted(load)
       <div class="workspace-banner">
         <div>
           <span class="badge">私有草稿</span>
-          <h2>把想法打磨成下一次更新</h2>
-          <p>所有编辑都会保存到草稿，并记录版本。公开网站不会随着编辑立即改变。</p>
-          <RouterLink to="/projects" class="button button--primary"
-            >管理项目 <span aria-hidden="true">↗</span></RouterLink
-          >
+          <h2>网站与项目管理</h2>
+          <p>
+            添加网站或修改已有网址，保存后可在项目管理中继续编辑。草稿只有发布成功后才会对访客生效。
+          </p>
+          <div class="actions">
+            <RouterLink to="/projects?new=website" class="button button--primary"
+              >添加网站</RouterLink
+            >
+            <RouterLink to="/projects" class="button">编辑网站和项目</RouterLink>
+            <RouterLink to="/settings" class="button">修改首页内容</RouterLink>
+          </div>
         </div>
         <div class="workspace-symbol" aria-hidden="true">
           <span>〈</span><b>X</b><span>〉</span>
@@ -124,16 +131,22 @@ onMounted(load)
         <section class="panel form-section">
           <div class="section-heading">
             <h2>公开发布状态</h2>
-            <span class="badge badge--warning">{{
-              publishing?.enabled ? '仅本地验收' : '尚未启用'
+            <span class="badge" :class="{ 'badge--warning': !canCreatePublication(publishing) }">{{
+              !publishing
+                ? '状态未知'
+                : !publicationOperable(publishing)
+                  ? '仅可保存草稿'
+                  : publicationModeLabel(publishing)
             }}</span>
           </div>
-          <p v-if="publishing?.enabled" class="muted">
-            {{ publishing.reason }}每次发布需核对全站变化；排队不代表更新完成。
+          <p v-if="!publishing" class="muted">未能读取发布状态，请刷新概览后重试。</p>
+          <p v-else-if="!publicationOperable(publishing)" class="muted">
+            预览和发布未开启，不影响添加网站或修改草稿。需要上线时，请联系服务器管理员授权，再到发布页核对全站改动。
           </p>
-          <p v-else class="muted">
-            发布服务尚未接入或尚未启用。当前无法核验公开版本及草稿差异；这里不会把草稿统计当作公开结果。
+          <p v-else-if="!canCreatePublication(publishing)" class="muted">
+            暂时不能新建发布任务。请到发布页检查构建服务、容量、当前版本和进行中的任务。
           </p>
+          <p v-else class="muted">请在发布页核对全站改动。任务排队不代表发布成功。</p>
           <dl class="summary-list">
             <div>
               <dt>工作区版本</dt>
@@ -153,11 +166,6 @@ onMounted(load)
               <dd>{{ publishing?.activeVerified ? '已核验一致' : '尚无可信结果' }}</dd>
             </div>
           </dl>
-          <div v-if="!publishing?.enabled" class="actions">
-            <button class="button button--secondary" disabled>预览 · P6-D</button
-            ><button class="button button--primary" disabled>发布 · P6-D</button
-            ><button class="button button--secondary" disabled>历史恢复 · P6-D</button>
-          </div>
           <RouterLink to="/publishing" class="button button--secondary"
             >查看发布、预览与历史</RouterLink
           >
@@ -165,7 +173,8 @@ onMounted(load)
         <section class="panel form-section">
           <h2>内容维护</h2>
           <p class="muted">
-            真实项目资料仍待补充。占位封面、技术栈和上线状态不会被自动标记为已经确认。
+            网站标题、首页介绍和页脚在「网站与
+            SEO」里修改；个人介绍和联系方式在「品牌与个人资料」里修改。
           </p>
           <nav class="quick-links" aria-label="内容管理快捷入口">
             <RouterLink to="/projects"

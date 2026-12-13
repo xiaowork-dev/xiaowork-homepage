@@ -210,6 +210,22 @@ func TestURLValidationDoesNotFetchOrAcceptUnknownExternalLinks(t *testing.T) {
 	}
 }
 
+func TestOnlyPublicNavigationMayLinkToAdminEntry(t *testing.T) {
+	prefix := "/_releases/" + ident("rel", '1') + "/"
+	if err := verifyURL("/admin/", false, prefix, "/", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"/admin", "/admin/projects", "/admin/?next=/", "/admin/#login", "/api/admin/v1/workspace"} {
+		if verifyURL(target, false, prefix, "/", nil, nil) == nil {
+			t.Fatal("unexpected admin navigation", target)
+		}
+	}
+	if verifyURL("/admin/", true, prefix, "/", nil, nil) == nil ||
+		verifyURL("/admin/", false, prefix, "/api/admin/v1/previews/"+ident("pre", '1')+"/", nil, nil) == nil {
+		t.Fatal("admin entry allowed as a resource or preview link")
+	}
+}
+
 func TestMarkerNeverOverwritesBuildControlledFile(t *testing.T) {
 	j, s := fixture()
 	root := outputFixture(t, j, s)

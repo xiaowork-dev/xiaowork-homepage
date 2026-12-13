@@ -58,7 +58,7 @@ onMounted(async () => {
         {{
           embedded
             ? '当前页面和未保存输入仍然保留。登录后请检查草稿版本，再继续保存。'
-            : '管理作品与品牌内容，让每一次更新都有据可循。'
+            : '登录后可添加网站、修改项目网址、编辑首页和个人资料。'
         }}
       </p>
       <div v-if="error" class="alert alert--error" role="alert">

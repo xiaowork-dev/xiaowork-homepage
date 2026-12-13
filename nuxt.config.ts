@@ -140,6 +140,8 @@ export default defineNuxtConfig({
         ...(publication ? ['/health.json'] : []),
         ...(siteUrl ? ['/sitemap.xml'] : []),
       ],
+      // The authenticated SPA belongs to the gateway, not the public bundle.
+      ignore: ['/admin/'],
       crawlLinks: !publication?.preview,
       failOnError: true,
     },

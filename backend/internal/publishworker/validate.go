@@ -414,6 +414,10 @@ func verifyURL(value string, resource bool, prefix, base string, files, allowed 
 		return errors.New("unexpected external build resource")
 	}
 	if !resource {
+		// The public footer links to the gateway, never to a preview or a build resource.
+		if base == "/" && value == "/admin/" {
+			return nil
+		}
 		for _, route := range []string{base, base + "projects", base + "projects/", base + "about", base + "about/"} {
 			if u.Path == route {
 				return nil

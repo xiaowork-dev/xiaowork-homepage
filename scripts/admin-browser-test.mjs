@@ -205,12 +205,37 @@ try {
   )
   record('真实登录、Secure Cookie 与存储约束')
   await screenshot('P6C-dashboard-dark.png')
-  if (p6e) {
-    await page.getByRole('link', { name: '查看发布、预览与历史', exact: true }).waitFor()
-  } else {
-    for (const name of [/预览.*P6-D/, /发布.*P6-D/, /历史恢复.*P6-D/])
-      assert.equal(await page.getByRole('button', { name }).isDisabled(), true)
-  }
+  await page.getByRole('link', { name: '查看发布、预览与历史', exact: true }).waitFor()
+  if (!p6e) await page.getByText('仅可保存草稿', { exact: true }).waitFor()
+  await page.getByRole('link', { name: '添加网站', exact: true }).click()
+  const websiteForm = page.getByRole('form', { name: '添加网站' })
+  const webId = randomBytes(6).toString('hex')
+  const websiteName = '验收网站 ' + webId
+  const websiteAddress = `https://${webId}.example.com/demo`
+  await websiteForm.getByLabel('项目名称').fill(websiteName)
+  await websiteForm.getByLabel(/网站地址（HTTPS/).fill(websiteAddress)
+  assert.equal(await websiteForm.getByLabel(/项目标识 slug/).inputValue(), `${webId}-example-com`)
+  assert.equal(await websiteForm.getByLabel(/在公开项目列表中展示/).isChecked(), false)
+  await websiteForm.getByLabel('项目简介').fill('隔离验收用网站草稿')
+  await websiteForm.getByLabel(/我已核实填写/).check()
+  const saveProject = page.getByRole('button', { name: '保存项目草稿' })
+  const createdWebsite = await submit(page, '/projects', 'POST', 201, saveProject)
+  const website = (await createdWebsite.json()).data.project
+  assert.equal(website.cover.id, 'builtin-social-share')
+  assert.equal(website.demoUrl, websiteAddress)
+  await page.getByLabel('搜索项目').fill(websiteAddress)
+  await page.getByRole('button', { name: '编辑 ' + websiteName, exact: true }).click()
+  await page.getByLabel(/网站地址（HTTPS/).fill(websiteAddress + '/updated')
+  await page.getByLabel(/我已核实填写/).check()
+  await submit(page, '/projects/' + website.id, 'PUT', 200, saveProject)
+  await page.getByText(/已保存到草稿/).waitFor()
+  const updatedWebsite = (await actualWorkspace()).projects.find((item) => item.id === website.id)
+  assert.equal(updatedWebsite.demoUrl, websiteAddress + '/updated')
+  assert.equal(updatedWebsite.slug, website.slug)
+  assert.equal(updatedWebsite.visible, false)
+  record('概览快捷添加网站、搜索网址、编辑、核对草稿持久化')
+  await navigate(page, '工作区概览')
+  await page.getByRole('heading', { name: '工作区概览', exact: true }).waitFor()
   await page.reload()
   await page.getByRole('heading', { name: '工作区概览', exact: true }).waitFor()
   record(
@@ -791,18 +816,17 @@ try {
           `overflow at ${width} ${theme} ${route}`,
         )
         if (route === '/projects' && width <= 768) {
-          const table = page.getByRole('region', { name: '项目列表横向滚动区域' })
+          const table = page.locator('.project-list')
           const tableSize = await table.evaluate((el) => ({
             client: el.clientWidth,
             scroll: el.scrollWidth,
           }))
-          assert.ok(tableSize.scroll >= 760 && tableSize.scroll > tableSize.client)
-          await table.focus()
-          await page.keyboard.press('ArrowRight')
-          await page.waitForFunction(() => document.querySelector('.table-wrap').scrollLeft > 0)
-          await table.evaluate((el) => {
-            el.scrollLeft = 0
-          })
+          assert.equal(tableSize.scroll, tableSize.client)
+          const edit = await table
+            .getByRole('button', { name: /^编辑 / })
+            .first()
+            .boundingBox()
+          assert.ok(edit && edit.x >= 0 && edit.x + edit.width <= width)
           dimensions.table = tableSize
         }
         if (route === '/media' && width === 1440) {

@@ -1,11 +1,17 @@
 // Exercise the actual prerendered files in a disposable context, without a server.
 import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
 const { chromium } = createRequire(path.resolve('admin/package.json'))('playwright-core')
 const root = path.resolve('.output/public')
 const origin = 'https://catalog.test'
+assert.equal(existsSync(path.join(root, 'admin')), false)
+for (const route of ['', 'projects', 'about']) {
+  const html = readFileSync(path.join(root, route, 'index.html'), 'utf8')
+  assert.match(html, /<a [^>]*href="\/admin\/"[^>]*rel="nofollow"[^>]*>管理后台/)
+}
 const browser = await chromium.launch(
   process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' },
 )
@@ -86,6 +92,9 @@ try {
       true,
       `overflow at ${width}`,
     )
+    const entry = page.getByRole('link', { name: '管理后台', exact: true })
+    assert.equal(await entry.getAttribute('href'), '/admin/')
+    assert.ok(await entry.isVisible())
     const covers = await page
       .locator('.project-cover img')
       .evaluateAll((images) => images.map((image) => new URL(image.currentSrc).pathname))

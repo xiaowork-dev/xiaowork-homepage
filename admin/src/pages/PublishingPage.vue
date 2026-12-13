@@ -22,6 +22,7 @@ import type {
 } from '../lib/types'
 
 const status = ref<PublishingStatus | null>(null)
+const localOnly = computed(() => status.value?.localOnly === true)
 const workspace = ref<Workspace | null>(null)
 const jobs = ref<PublicationJob[]>([])
 const releases = ref<PublishedRelease[]>([])
@@ -208,7 +209,9 @@ async function pollJob() {
           ? result.job.kind === 'preview'
             ? '预览已构建。只有登录状态且未到期时可以打开，不改变公开站点。'
             : capability.activeVerified && capability.activeReleaseId === result.job.releaseId
-              ? '本地静态站当前版本已通过独立核验；生产服务器未改变。'
+              ? capability.localOnly
+                ? '本地静态站当前版本已通过独立核验；生产服务器未改变。'
+                : '正式网站已切换到目标版本并通过核验。'
               : '任务已结束，当前静态版本尚未核验一致。请先重新读取状态。'
           : '任务未成功。请查看错误摘要；重新提交前先核对任务和实际静态版本。'
       if (
@@ -352,7 +355,7 @@ onBeforeUnmount(() => {
       <div>
         <span class="eyebrow">REVIEW & RELEASE</span>
         <h1>发布、预览与历史</h1>
-        <p class="muted">草稿与静态站分开管理。此处仅支持独立本地验收，正式网站不会被修改。</p>
+        <p class="muted">保存草稿不会改变访客页面。请先核对下方的发布环境、全站改动和预览结果。</p>
       </div>
       <button class="button button--secondary" :disabled="loading || busy" @click="load">
         {{ loading ? '正在读取…' : '重新读取草稿与发布状态' }}
@@ -398,6 +401,9 @@ onBeforeUnmount(() => {
           </dd>
         </div>
       </dl>
+      <p v-if="status?.mode === 'production' && publicationOperable(status)" class="help-text">
+        正式发布前，当前草稿版本必须在最近 24 小时内成功构建过私有预览。如有新修改，请重新预览。
+      </p>
       <p v-if="status?.blockingJob" class="help-text">
         已有任务处理中或需要恢复核对，不能并发启动新任务。
       </p>
@@ -479,7 +485,11 @@ onBeforeUnmount(() => {
           v-model="publishConfirmed"
           type="checkbox"
           :disabled="!available || !reviewReady || !validWorkspace"
-        />我已核对上述全站变化；发布整个草稿版本到本地静态站，不会连接正式服务器。</label
+        />{{
+          localOnly
+            ? '我已核对上述全站变化；发布整个草稿版本到本地静态站，不会连接正式服务器。'
+            : '我已核对上述全站变化，确认将整个草稿版本发布到正式网站。'
+        }}</label
       >
       <div class="actions">
         <button
@@ -500,7 +510,7 @@ onBeforeUnmount(() => {
           "
           @click="create('publish')"
         >
-          {{ busy ? '提交中…' : '确认全站本地发布' }}
+          {{ busy ? '提交中…' : localOnly ? '确认全站本地发布' : '确认发布到正式网站' }}
         </button>
       </div>
       <p class="help-text">
@@ -629,7 +639,8 @@ onBeforeUnmount(() => {
         ><h3>确认恢复范围</h3>
         <p class="help-text">
           目标版本：<code>{{ restoreTarget.id }}</code
-          >。恢复整个本地静态站，当前草稿 {{ workspace?.revision }} 将保留。
+          >。将恢复{{ localOnly ? '整个本地静态站' : '整个正式网站' }}，当前草稿
+          {{ workspace?.revision }} 将保留。
         </p>
         <label class="checkbox-field"
           ><input
@@ -647,7 +658,7 @@ onBeforeUnmount(() => {
           "
           @click="create('rollback')"
         >
-          确认本地恢复
+          {{ localOnly ? '确认本地恢复' : '确认恢复正式网站' }}
         </button></template
       >
     </section>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AssetPicker from '../components/AssetPicker.vue'
 import { useUnsavedChanges } from '../composables/useUnsavedChanges'
 import { admin } from '../lib/admin'
@@ -11,9 +12,18 @@ import {
   projectInput,
   projectStatuses,
   statusLabel,
+  websiteInput,
+  websiteSlug,
+  builtinCovers,
 } from '../lib/content'
 import type { AssetReference, Category, Project, ProjectInput } from '../lib/types'
 
+const route = useRoute()
+const router = useRouter()
+const websiteMode = ref(false)
+const editorTitle = ref<HTMLElement | null>(null)
+const feedback = ref<HTMLElement | null>(null)
+let customSlug = false
 const projects = ref<Project[]>([])
 const categories = ref<Category[]>([])
 const revision = ref('')
@@ -21,6 +31,11 @@ const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
 const success = ref('')
+function focusSection(element: HTMLElement | null) {
+  element?.focus({ preventScroll: true })
+  element?.scrollIntoView({ block: 'start' })
+}
+watch([error, success], () => focusSection(feedback.value), { flush: 'post' })
 const search = ref('')
 const categoryFilter = ref('')
 const statusFilter = ref('')
@@ -85,7 +100,7 @@ const filtered = computed(() => {
       (!categoryFilter.value || project.category === categoryFilter.value) &&
       (!statusFilter.value || project.status === statusFilter.value) &&
       (!query ||
-        `${project.name} ${project.slug} ${project.summary} ${project.techStack.join(' ')}`
+        `${project.name} ${project.slug} ${project.demoUrl ?? ''} ${project.summary} ${project.techStack.join(' ')}`
           .toLocaleLowerCase()
           .includes(query)),
   )
@@ -123,9 +138,18 @@ async function refreshAfterWrite() {
     error.value = `保存已成功，但列表刷新失败：${errorText(cause)}。请重新加载列表。`
   }
 }
-function openEditor(project?: Project) {
+function suggestSlug(event: Event) {
+  if (websiteMode.value && !customSlug) {
+    form.value.slug = websiteSlug((event.target as HTMLInputElement).value.trim(), projects.value)
+  }
+}
+function openEditor(project?: Project, website = false) {
+  websiteMode.value = website
+  customSlug = false
   editingId.value = project?.id ?? null
-  form.value = projectInput(project, categories.value[0]?.slug ?? '')
+  form.value = website
+    ? websiteInput(categories.value)
+    : projectInput(project, categories.value[0]?.slug ?? '')
   techText.value = form.value.techStack.join('\n')
   baseline.value = JSON.stringify(payload.value)
   formRevision.value = revision.value
@@ -137,17 +161,26 @@ function openEditor(project?: Project) {
   confirmedFacts.value = false
   error.value = ''
   success.value = ''
+  void nextTick(() => focusSection(editorTitle.value))
 }
 async function save() {
   if (busy.value) return
   error.value = ''
   success.value = ''
+  if (projects.value.some((item) => item.slug === form.value.slug && item.id !== editingId.value)) {
+    error.value = '该项目标识已被使用（包括已归档项目），请换一个标识。'
+    return
+  }
   if (!payload.value.cover.id) {
     error.value = '请选择项目封面。'
     return
   }
   if (payload.value.cover.kind === 'builtin' && payload.value.coverKind === 'screenshot') {
     error.value = '内置资源是占位封面，不能标记为真实截图。'
+    return
+  }
+  if (payload.value.coverKind === 'screenshot' && payload.value.isPlaceholder) {
+    error.value = '使用真实截图前，请核实项目资料并取消「项目资料仍含占位信息」。'
     return
   }
   if (
@@ -173,13 +206,24 @@ async function save() {
       editingId.value ? undefined : idempotencyKey.value,
     )
     editorOpen.value = false
-    success.value = editingId.value
-      ? '项目草稿已保存，公开网站尚未改变。'
-      : '项目已创建并追加到草稿末尾。如需调整位置，请另行保存完整排序。'
+    success.value = `「${form.value.name}」已保存到草稿，公开网站尚未改变。${
+      form.value.visible
+        ? '发布成功后才会展示。'
+        : '当前为隐藏状态，若需展示请编辑并勾选「在公开项目列表中展示」。'
+    }`
     idempotencyKey.value = ''
     await refreshAfterWrite()
+    if (!editingId.value || !filtered.value.some((item) => item.id === editingId.value)) {
+      resetFilters()
+      archivedFilter.value = 'active'
+    }
   } catch (cause) {
-    error.value = errorText(cause)
+    error.value =
+      cause instanceof ApiError &&
+      cause.code === 'VALIDATION_FAILED' &&
+      cause.message.includes('projectUrl')
+        ? '请检查网站和源码地址：仅可填写公开 HTTPS 网址，不能包含内网地址、非标准端口、登录信息或后台路径。'
+        : errorText(cause)
     if (cause instanceof ApiError && cause.code === 'REVISION_CONFLICT') conflict.value = true
   } finally {
     busy.value = false
@@ -211,7 +255,7 @@ async function resolveConflict(keepInput: boolean) {
       success.value =
         '已读取最新版本，输入仍保留。请对照下方服务端内容，明确确认后再次保存；没有自动重试。'
     } else {
-      openEditor(current)
+      openEditor(current, websiteMode.value)
       success.value = '已载入服务端最新值，之前未保存的输入已放弃。'
     }
   } catch (cause) {
@@ -289,6 +333,10 @@ async function applyArchive() {
   }
 }
 function setCover(value: AssetReference | null) {
+  if (websiteMode.value && value?.id !== form.value.cover.id) {
+    const builtin = builtinCovers.find((item) => item.id === value?.id)
+    form.value.coverAlt = builtin?.label ?? ''
+  }
   form.value.cover = value ?? { kind: 'builtin', id: '' }
 }
 function resetFilters() {
@@ -312,7 +360,18 @@ function sessionRestored(event: Event) {
     error.value = '登录已恢复，工作区已有变化。请重新加载列表后继续操作。'
   }
 }
-onMounted(reload)
+onMounted(async () => {
+  await reload()
+  if (
+    route.name === 'projects' &&
+    route.query.new === 'website' &&
+    !error.value &&
+    categories.value.length
+  ) {
+    await router.replace({ name: 'projects' })
+    openEditor(undefined, true)
+  }
+})
 onMounted(() => window.addEventListener('xiaowork:session-restored', sessionRestored))
 onBeforeUnmount(() => window.removeEventListener('xiaowork:session-restored', sessionRestored))
 </script>
@@ -323,7 +382,9 @@ onBeforeUnmount(() => window.removeEventListener('xiaowork:session-restored', se
       <div>
         <p class="eyebrow">内容管理 / 草稿</p>
         <h1 id="projects-title" tabindex="-1">项目管理</h1>
-        <p class="muted">编辑项目、封面与展示顺序。保存只更新私有草稿，不会直接发布。</p>
+        <p class="muted">
+          添加网站，或在下方搜索名称、网址后点「编辑」。保存只更新草稿，发布成功后访客才能看到。
+        </p>
       </div>
       <div class="actions">
         <button class="button button--secondary" :disabled="busy || loading" @click="reload">
@@ -343,19 +404,30 @@ onBeforeUnmount(() => window.removeEventListener('xiaowork:session-restored', se
           调整项目顺序
         </button>
         <button
-          class="button button--primary"
-          :disabled="busy || loading || dirty || sorting || !categories.length"
+          class="button button--secondary"
+          :disabled="busy || loading || dirty || sorting || !!pendingAction || !categories.length"
           @click="openEditor()"
         >
           新增项目
         </button>
+        <button
+          class="button button--primary"
+          :disabled="busy || loading || dirty || sorting || !!pendingAction || !categories.length"
+          @click="openEditor(undefined, true)"
+        >
+          添加网站
+        </button>
       </div>
     </header>
-    <p v-if="error" role="alert" class="alert alert--error">{{ error }}</p>
-    <p v-if="success" role="status" class="alert alert--success">{{ success }}</p>
+    <div v-if="error || success" ref="feedback" class="project-feedback" tabindex="-1">
+      <p v-if="error" role="alert" class="alert alert--error">{{ error }}</p>
+      <p v-if="success" role="status" class="alert alert--success">
+        {{ success }} <RouterLink v-if="!editorOpen" to="/publishing">查看发布状态 →</RouterLink>
+      </p>
+    </div>
     <p v-if="loading" role="status">正在读取项目草稿…</p>
-    <p v-if="!loading && !categories.length" class="alert">
-      请先在分类管理中新增分类，再创建项目。
+    <p v-if="!loading && !error && !categories.length" class="alert">
+      请先到 <RouterLink to="/categories">项目分类</RouterLink> 新增分类，再添加网站或项目。
     </p>
 
     <section v-if="pendingAction" class="panel stack" aria-label="确认归档操作">
@@ -440,7 +512,13 @@ onBeforeUnmount(() => window.removeEventListener('xiaowork:session-restored', se
       aria-labelledby="project-form-title"
       @submit.prevent="save"
     >
-      <h2 id="project-form-title">{{ editingId ? '编辑项目' : '新增项目' }}</h2>
+      <h2 id="project-form-title" ref="editorTitle" tabindex="-1">
+        {{ editingId ? '编辑项目' : websiteMode ? '添加网站' : '新增项目' }}
+      </h2>
+      <p v-if="websiteMode" class="help-text">
+        填写名称、网址和简介。已选用 XiaoWork
+        品牌图作为占位封面，可在下方更换。保存前请核实地址并勾选确认。
+      </p>
       <p class="help-text">
         基准版本
         {{ formRevision }}。未知信息请保留「待确认」、空技术栈及空外链；不要把占位封面标为截图。
@@ -454,6 +532,20 @@ onBeforeUnmount(() => window.removeEventListener('xiaowork:session-restored', se
             autocomplete="off"
             :disabled="busy"
         /></label>
+        <label class="field">
+          网站地址（HTTPS{{ websiteMode ? '，必填' : '，可选' }}）
+          <input
+            v-model.trim="form.demoUrl"
+            type="url"
+            maxlength="2048"
+            pattern="https://.*"
+            placeholder="https://example.com"
+            :required="websiteMode"
+            :disabled="busy"
+            @input="suggestSlug"
+          />
+          <span class="help-text">请填写可公开访问的网址，不要填写后台地址、账号或密钥。</span>
+        </label>
         <label class="field"
           >项目标识 slug<input
             v-model="form.slug"
@@ -462,7 +554,11 @@ onBeforeUnmount(() => window.removeEventListener('xiaowork:session-restored', se
             pattern="[a-z0-9]+(-[a-z0-9]+)*"
             autocomplete="off"
             :disabled="busy"
-          /><span class="help-text">小写字母、数字及单个连字符；例如 my-project。</span></label
+            @input="customSlug = true"
+          /><span class="help-text"
+            >{{ websiteMode ? '按域名自动生成，可修改。' : '' }}小写字母、数字及单个连字符；例如
+            my-project。</span
+          ></label
         >
         <label class="field"
           >项目分类<select v-model="form.category" required :disabled="busy">
@@ -489,39 +585,38 @@ onBeforeUnmount(() => window.removeEventListener('xiaowork:session-restored', se
           :disabled="busy"
         />
       </label>
-      <label class="field"
-        >项目详情<textarea
-          v-model="form.description"
-          maxlength="20000"
-          rows="6"
-          :disabled="busy"
-        /><span class="help-text">纯文本，最多 20,000 字，不执行 HTML。</span></label
-      >
-      <label class="field"
-        >项目技术栈<textarea v-model="techText" rows="3" :disabled="busy" /><span class="help-text"
-          >每行或逗号分隔一项，最多 20 项；未知时留空。</span
-        ></label
-      >
-      <div class="form-grid">
-        <label class="field"
-          >官网公开地址（可选）<input
-            v-model="form.demoUrl"
-            type="url"
-            maxlength="2048"
-            pattern="https://.*"
-            placeholder="仅填写已确认的公开 HTTPS 地址"
-            :disabled="busy"
-        /></label>
-        <label class="field"
-          >GitHub 源码地址（可选）<input
-            v-model="form.repositoryUrl"
-            type="url"
-            maxlength="2048"
-            pattern="https://.*"
-            placeholder="尚未确认请留空"
-            :disabled="busy"
-        /></label>
-      </div>
+      <details class="project-options" :open="!websiteMode">
+        <summary>补充详情、技术栈和源码地址（可选）</summary>
+        <div class="stack">
+          <label class="field"
+            >项目详情<textarea
+              v-model="form.description"
+              maxlength="20000"
+              rows="6"
+              :disabled="busy"
+            /><span class="help-text">纯文本，最多 20,000 字，不执行 HTML。</span></label
+          >
+          <label class="field"
+            >项目技术栈<textarea v-model="techText" rows="3" :disabled="busy" /><span
+              class="help-text"
+              >每行或逗号分隔一项，最多 20 项；未知时留空。</span
+            ></label
+          >
+          <label class="field"
+            >GitHub 源码地址（可选）<input
+              v-model="form.repositoryUrl"
+              type="url"
+              maxlength="2048"
+              pattern="https://.*"
+              placeholder="尚未确认请留空"
+              :disabled="busy"
+          /></label>
+        </div>
+      </details>
+      <p class="help-text">
+        要在首页展示，请同时勾选「在公开项目列表中展示」和「设为首页精选项目」。首页按项目顺序最多展示
+        6 项。
+      </p>
       <div class="check-list">
         <label class="checkbox-field"
           ><input
@@ -617,7 +712,10 @@ onBeforeUnmount(() => window.removeEventListener('xiaowork:session-restored', se
     <section v-if="!sorting" class="panel stack" aria-label="项目列表">
       <div class="toolbar">
         <label class="field"
-          >搜索项目<input v-model="search" type="search" placeholder="名称、slug、简介或技术栈"
+          >搜索项目<input
+            v-model="search"
+            type="search"
+            placeholder="名称、网址、标识、简介或技术栈"
         /></label>
         <label class="field"
           >分类筛选<select v-model="categoryFilter">
@@ -644,15 +742,9 @@ onBeforeUnmount(() => window.removeEventListener('xiaowork:session-restored', se
         >
       </div>
       <p role="status" class="help-text">
-        显示 {{ filtered.length }} / {{ projects.length }} 个项目。窄屏可横向滚动表格查看操作。
+        显示 {{ filtered.length }} / {{ projects.length }} 个项目。
       </p>
-      <div
-        v-if="filtered.length"
-        class="table-wrap"
-        role="region"
-        aria-label="项目列表横向滚动区域"
-        tabindex="0"
-      >
+      <div v-if="filtered.length" class="table-wrap project-list">
         <table class="data-table">
           <thead>
             <tr>
@@ -667,6 +759,7 @@ onBeforeUnmount(() => window.removeEventListener('xiaowork:session-restored', se
               <td>
                 <strong>{{ project.name }}</strong>
                 <p class="muted">{{ project.slug }}</p>
+                <p v-if="project.demoUrl" class="project-url">{{ project.demoUrl }}</p>
                 <p>{{ project.summary }}</p>
                 <span v-if="project.isPlaceholder" class="badge">资料含占位</span>
               </td>
@@ -693,7 +786,7 @@ onBeforeUnmount(() => window.removeEventListener('xiaowork:session-restored', se
                     编辑</button
                   ><button
                     class="button button--secondary"
-                    :disabled="busy || dirty || !!pendingAction"
+                    :disabled="busy || dirty || editorOpen || !!pendingAction"
                     :aria-label="`${project.archivedAt ? '恢复' : '归档'} ${project.name}`"
                     @click="
                       pendingAction = {

@@ -1,4 +1,4 @@
-import type { Project, ProjectInput } from './types'
+import type { Category, Project, ProjectInput } from './types'
 import { ApiError } from './api.ts'
 
 export const projectStatuses = [
@@ -9,7 +9,15 @@ export const projectStatuses = [
   { value: 'maintained', label: '持续维护' },
 ] as const
 
+// Already present in the V1 import; does not require a new asset or migration.
+const brandCover = {
+  id: 'builtin-social-share',
+  label: 'XiaoWork 品牌分享图',
+  path: '/images/social/xiaowork-share.png',
+} as const
+
 export const builtinCovers = [
+  brandCover,
   {
     id: 'builtin-cover-blog',
     label: 'Blog 占位封面',
@@ -22,11 +30,6 @@ export const builtinCovers = [
 export const builtinAssets = [
   ...builtinCovers,
   { id: 'builtin-brand-icon', label: '仓库内置品牌图标', path: '/favicon.svg' },
-  {
-    id: 'builtin-social-share',
-    label: '仓库内置品牌分享图',
-    path: '/images/social/xiaowork-share.png',
-  },
 ] as const
 
 export function clone<T>(value: T): T {
@@ -86,6 +89,37 @@ export function projectInput(project?: Project, category = ''): ProjectInput {
     coverKind: 'placeholder',
     demoUrl: null,
     repositoryUrl: null,
+  }
+}
+
+export function websiteInput(categories: Category[]): ProjectInput {
+  const category = categories.find((item) => item.slug === 'website') ?? categories[0]
+  const input = projectInput(undefined, category?.slug)
+  input.cover.id = brandCover.id
+  input.coverAlt = brandCover.label + '（占位封面）'
+  return input
+}
+
+// Suggest an identifier only; the URL itself is never rewritten or fetched.
+export function websiteSlug(value: string, projects: Pick<Project, 'slug'>[]): string {
+  if (!value.startsWith('https://')) return ''
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return ''
+  }
+  if (url.username || url.password || url.port) return ''
+  const host = url.hostname
+    .replace(/^www\./, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+  if (!host) return ''
+  const used = new Set(projects.map((project) => project.slug))
+  for (let index = 1; ; index++) {
+    const suffix = index === 1 ? '' : `-${index}`
+    const slug = host.slice(0, 64 - suffix.length).replace(/-$/, '') + suffix
+    if (!used.has(slug)) return slug
   }
 }
 
