@@ -21,13 +21,43 @@ for (const scenario of [
     const original = childProcess.execFileSync
     const priorHost = process.env.DOCKER_HOST
     delete process.env.DOCKER_HOST
+    const actions = []
     let operation,
       metadata = 0
     childProcess.execFileSync = (_file, args) => {
       if (args[0] === 'context') return 'npipe:////./pipe/dockerDesktopLinuxEngine'
       if (args[0] === 'image') return 'sha256:' + 'a'.repeat(64)
-      if (args[0] === 'volume') return Object.values(volumeNames(project)).join('\n')
-      if (args[0] === 'ps') return scenario === 'foreign-writer' ? 'foreign' : ''
+      if (args[0] === 'volume' && args[1] === 'inspect') {
+        assert.equal(args[2], project + '_admin-maintenance-control')
+        return JSON.stringify([
+          {
+            Driver: 'local',
+            Labels: {
+              'com.docker.compose.project': project,
+              'com.docker.compose.volume': 'admin-maintenance-control',
+            },
+          },
+        ])
+      }
+      if (args[0] === 'volume' && args[1] === 'ls')
+        return Object.values(volumeNames(project)).join('\n')
+      if (args[0] === 'ps')
+        return scenario === 'foreign-writer' && !args.includes('--filter') ? 'foreign' : ''
+      if (args[0] === 'run' && args.includes('/homepage-control')) {
+        const owner = args.at(-2)
+        const action = args.at(-1)
+        assert.equal(
+          owner,
+          JSON.parse(fs.readFileSync(path.join(directory, 'recovery-required.json'))).owner,
+        )
+        assert.ok(['begin', 'status', 'complete'].includes(action))
+        actions.push(action)
+        return JSON.stringify(
+          action === 'complete'
+            ? { format: 1, mode: 'ready', phase: 'idle', owner: '' }
+            : { format: 1, mode: 'recovery-required', phase: 'drained', owner },
+        )
+      }
       if (args[0] === 'create') {
         operation = args.find((v) => ['metadata-readonly', 'inspect-current'].includes(v))
         return 'test-container'
@@ -73,7 +103,20 @@ for (const scenario of [
             : undefined,
         )
       if (scenario === 'success') assert.deepEqual(call(), { candidates: [] })
-      else assert.throws(call)
+      else
+        assert.throws(
+          call,
+          {
+            'foreign-writer': /writable access/,
+            'read-failure': /database-wal-state-unproven/,
+            'outer-assertion': /outer-acceptance-failed/,
+            'metadata-delta': /Source metadata/,
+          }[scenario],
+        )
+      assert.deepEqual(
+        actions,
+        scenario === 'success' ? ['begin', 'status', 'complete'] : ['begin'],
+      )
       const failed = scenario !== 'success'
       assert.equal(fs.existsSync(path.join(directory, 'operation.lock')), failed)
       assert.equal(fs.existsSync(path.join(directory, 'recovery-required.json')), failed)

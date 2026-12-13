@@ -196,6 +196,12 @@ export function configuration(
   const networks = { control: { ipam: { config: [{ subnet }] } } }
   fs.mkdirSync(state, { recursive: true, mode: 0o700 })
   if (topology === 'openresty') {
+    // Docker must bring the site back after a host restart, independently of
+    // the backup timer. Never replay init/migration jobs or enable publishing.
+    for (const name of ['frontend', 'publication-static', 'gateway', 'api']) {
+      services[name].restart = 'unless-stopped'
+    }
+    if (publish) services.worker.restart = 'unless-stopped'
     const edgeSubnet = edgeSubnetFor(subnet)
     networks.edge = { ipam: { config: [{ subnet: edgeSubnet }] } }
     // Bind-mounted single file read by the gateway's UID 10001: world-readable,
@@ -345,6 +351,22 @@ function start(config, first) {
 }
 function stopWriters(config) {
   compose(config, ['stop', '--timeout', '40', 'worker', 'api', 'api-init'])
+}
+// A scheduled backup stops only writers. Do not run migrations, reconfigure
+// the gateway or re-bind its host port to resume those exact containers.
+function resumeWriters(config) {
+  compose(config, [
+    'up',
+    '-d',
+    '--no-build',
+    '--no-deps',
+    '--no-recreate',
+    '--wait',
+    '--wait-timeout',
+    '120',
+    'api',
+    ...(config.publish ? ['worker'] : []),
+  ])
 }
 function publicProbe(config, backupDirectory) {
   const state = path.join(root, '.v11-deploy', config.project)
@@ -696,6 +718,15 @@ export function runLifecycle(input) {
             current.spec.schema,
             'Cross-schema update/rollback requires a reviewed migration plan; automatic downgrade is forbidden',
           )
+        const onlineBackup = command === 'backup' && current.topology === 'openresty' && !inherited
+        if (onlineBackup) {
+          // An already offline site is an incident, not a backup window. Check
+          // the host listener, not just Docker's in-container health status.
+          releaseOnRefusal = true
+          assertProjectImages(project, current.spec.images)
+          publicProbe(current)
+          releaseOnRefusal = false
+        }
         enterSharedBarrier(project, current.spec.images.maintenance, lifecycleOwner)
         barrierProject = project
         stopWriters(current)
@@ -722,6 +753,10 @@ export function runLifecycle(input) {
             lifecycleOwner,
           )
           if (!replacement) {
+            if (onlineBackup) {
+              resumeWriters(current)
+              publicProbe(current, destination)
+            } else start(current, false)
             // Recorded only for a verified backup of the CURRENT release identity;
             // authorize-publishing requires it to be at most 24 hours old.
             save(
@@ -733,7 +768,6 @@ export function runLifecycle(input) {
                 json(path.join(destination, 'bundle.json')).contentManifestSHA256,
               ),
             )
-            start(current, false)
             console.log(
               JSON.stringify({
                 result: 'backup verified',
@@ -899,7 +933,8 @@ export function runLifecycle(input) {
           if (!backup) {
             // If no candidate was started, the old immutable service is safe to
             // restart; an unfinished publication still needs its existing worker.
-            start(current, false)
+            if (onlineBackup) resumeWriters(current)
+            else start(current, false)
           }
           throw failure
         }

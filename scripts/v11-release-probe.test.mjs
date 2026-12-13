@@ -1,13 +1,35 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import http from 'node:http'
 import { test } from 'node:test'
 import { verifyLocalRelease } from './v11-release-probe.mjs'
 
+test('static health, application packages and lockfiles identify one release', () => {
+  const read = (name) => JSON.parse(readFileSync(new URL('../' + name, import.meta.url), 'utf8'))
+  const health = read('public/health.json')
+  assert.equal(health.service, 'xiaowork-homepage')
+  assert.equal(health.status, 'ok')
+  assert.match(health.version, /^\d+\.\d+\.\d+$/)
+  for (const dir of ['', 'admin/']) {
+    const lock = read(dir + 'package-lock.json')
+    assert.equal(read(dir + 'package.json').version, health.version)
+    assert.equal(lock.version, health.version)
+    assert.equal(lock.packages[''].version, health.version)
+  }
+})
+
 const asset = Buffer.from('retained-public-image')
 async function fixture(t, mode) {
   const server = http.createServer((req, res) => {
-    if (req.url === '/admin/') {
+    if (req.url === '/health.json') {
+      res.end(
+        JSON.stringify({
+          service: mode === 'foreign' ? 'other' : 'xiaowork-homepage',
+          status: mode === 'unhealthy' ? 'down' : 'ok',
+        }),
+      )
+    } else if (req.url === '/admin/') {
       res.setHeader('Cache-Control', 'no-store')
       res.setHeader('X-Robots-Tag', 'noindex')
       res.end('<script src="/admin/assets/app.js"></script><link href="/admin/assets/app.css">')
@@ -55,6 +77,10 @@ async function fixture(t, mode) {
     },
   }
 }
+test('HTTP 200 from a different service or an unhealthy site is not readiness', async (t) => {
+  await assert.rejects(verifyLocalRelease(await fixture(t, 'foreign')), /Unexpected service/)
+  await assert.rejects(verifyLocalRelease(await fixture(t, 'unhealthy')), /Unhealthy gateway/)
+})
 test('lifecycle probe verifies real admin assets, API denial and retained artifact bytes', async (t) => {
   const evidence = await verifyLocalRelease(await fixture(t))
   assert.ok(evidence.some((p) => p.route === '/_content/image.png'))

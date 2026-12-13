@@ -1,6 +1,16 @@
 <script setup lang="ts">
 defineProps<{
-  name: 'arrow-right' | 'arrow-up-right' | 'github' | 'code' | 'layers' | 'spark' | 'menu' | 'close'
+  name:
+    | 'arrow-right'
+    | 'arrow-up-right'
+    | 'github'
+    | 'code'
+    | 'layers'
+    | 'spark'
+    | 'menu'
+    | 'close'
+    | 'bookmark'
+    | 'search'
 }>()
 </script>
 
@@ -26,6 +36,14 @@ defineProps<{
       v-else-if="name === 'spark'"
       d="m12 3 2.7 6.3L21 12l-6.3 2.7L12 21l-2.7-6.3L3 12l6.3-2.7L12 3Z"
     />
+    <path
+      v-else-if="name === 'bookmark'"
+      d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4Z"
+    />
+    <g v-else-if="name === 'search'">
+      <circle cx="10.5" cy="10.5" r="6.75" />
+      <path d="m16 16 5 5" />
+    </g>
     <path v-else-if="name === 'menu'" d="M4 6h16M4 12h16M4 18h16" />
     <path v-else-if="name === 'close'" d="m6 6 12 12M6 18 18 6" />
     <path

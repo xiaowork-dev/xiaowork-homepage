@@ -29,7 +29,7 @@ const spec = {
     maintenance: id('6'),
   },
 }
-const render = (topology) => {
+const render = (topology, publish = false) => {
   const state = fs.mkdtempSync(path.join(os.tmpdir(), 'v11-topology-'))
   const config = configuration(
     'xiaowork-homepage-v11-unit',
@@ -39,7 +39,7 @@ const render = (topology) => {
     3290,
     3291,
     '192.168.248.0/28',
-    false,
+    publish,
   )
   return { state, config, generated: JSON.parse(fs.readFileSync(config.files[1], 'utf8')) }
 }
@@ -80,6 +80,24 @@ test('production topology pins edge, mounts the realip snippet and keeps API tru
   assert.equal(generated.services.api.environment.XIAOWORK_TRUSTED_PROXY_CIDRS, '192.168.248.2/32')
   assert.equal(generated.services.api.environment.XIAOWORK_ORIGIN, 'https://xiaoworks.com')
   assert.equal(generated.services.api.environment.XIAOWORK_LOCAL_PUBLISH, '0')
+})
+
+test('only long-running production services restart; init tasks are never replayed', () => {
+  for (const publish of [true, false]) {
+    const { services } = render('openresty', publish).generated
+    const running = [
+      'api',
+      'frontend',
+      'publication-static',
+      'gateway',
+      ...(publish ? ['worker'] : []),
+    ]
+    for (const [name, service] of Object.entries(services)) {
+      assert.equal(service.restart, running.includes(name) ? 'unless-stopped' : undefined, name)
+    }
+  }
+  const { services } = render('simulation').generated
+  assert.ok(Object.values(services).every((service) => service.restart === undefined))
 })
 
 test('simulation topology is unchanged by the production realip configuration', () => {

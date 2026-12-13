@@ -257,9 +257,33 @@
   .project-links {
     @apply flex flex-wrap gap-3;
   }
-  .unavailable-link {
-    @apply inline-flex min-h-11 items-center gap-1 text-xs text-subtle;
-    cursor: default;
+  .project-card,
+  .category-filter,
+  .catalog-count {
+    overflow-wrap: anywhere;
+  }
+  .project-details {
+    @apply mt-3 text-sm leading-7 text-muted;
+  }
+  .project-details summary {
+    @apply w-fit cursor-pointer py-2 text-accent;
+  }
+  .project-details p {
+    white-space: pre-line;
+  }
+  .bookmark-button[aria-pressed='true'] {
+    @apply text-accent;
+  }
+  .bookmark-button[aria-pressed='true'] .app-icon {
+    fill: currentColor;
+  }
+  .saved-filter[aria-pressed='true'] {
+    @apply border-accent;
+    background: var(--tag);
+  }
+  .catalog-count {
+    @apply min-w-0 text-sm text-muted;
+    font-variant-numeric: tabular-nums;
   }
   .site-footer {
     @apply border-t border-line;
@@ -286,9 +310,20 @@
   .catalog-input {
     @apply min-h-11 min-w-0 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-ink;
   }
-  .catalog-search .catalog-input {
-    @apply w-full flex-1;
-    flex-basis: 12rem;
+  .search-field {
+    @apply relative min-w-0 flex-1 basis-48;
+  }
+  .search-field .catalog-input {
+    @apply w-full px-11;
+  }
+  .search-field > .app-icon {
+    @apply pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-subtle;
+  }
+  .search-field input::-webkit-search-cancel-button {
+    appearance: none;
+  }
+  .search-clear {
+    @apply absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-xl text-muted hover:text-ink;
   }
   .catalog-input::placeholder {
     color: var(--subtle);
@@ -377,15 +412,21 @@
   }
 }
 
-@media (max-width: 639px) {
+@media (max-width: 839px) {
   .catalog-search {
     flex-basis: 100%;
   }
-  .catalog-search .catalog-input {
+}
+
+@media (max-width: 639px) {
+  .search-field {
     flex-basis: 0;
   }
+  .catalog-toolbar {
+    gap: 0.75rem;
+  }
   .catalog-sort {
-    width: 100%;
+    flex: 1 1 10rem;
   }
   .catalog-sort .catalog-input {
     flex: 1;

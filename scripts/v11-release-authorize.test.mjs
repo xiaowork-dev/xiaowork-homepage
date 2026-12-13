@@ -44,6 +44,46 @@ function fakeDocker(calls) {
   }
 }
 
+test('offline production listener refuses a backup before stopping writers or entering maintenance', () => {
+  const project = 'xiaowork-homepage-v11-backupunit-' + randomBytes(6).toString('hex')
+  const state = path.resolve('.v11-deploy', project)
+  fs.mkdirSync(state, { recursive: true, mode: 0o700 })
+  fs.writeFileSync(
+    path.join(state, 'current.json'),
+    JSON.stringify({
+      project,
+      topology: 'openresty',
+      httpPort: 3299,
+      httpsPort: 3298,
+      subnet: '192.168.253.0/28',
+      publish: false,
+      spec,
+    }),
+  )
+  const calls = []
+  const original = childProcess.execFileSync
+  childProcess.execFileSync = (file, args) => {
+    if (file === process.execPath && args[0].endsWith('v11-release-probe.mjs')) {
+      const plan = JSON.parse(fs.readFileSync(args[1]))
+      assert.equal(plan.maintenance, false)
+      assert.equal(plan.httpPort, 3299)
+      throw new Error('gateway not listening')
+    }
+    return fakeDocker(calls)(file, args)
+  }
+  syncBuiltinESMExports()
+  try {
+    assert.throws(() => runLifecycle(['backup', '--project', project]), /gateway not listening/)
+    assert.ok(!calls.some((c) => c.startsWith('compose ') || c.includes('/homepage-control')))
+    assert.ok(!fs.existsSync(path.join(state, 'operation.lock')))
+    assert.ok(!fs.existsSync(path.join(state, 'last-backup.json')))
+  } finally {
+    childProcess.execFileSync = original
+    syncBuiltinESMExports()
+    fs.rmSync(state, { recursive: true })
+  }
+})
+
 test('authorize-publishing refused on a precondition releases its own lock and writes nothing', () => {
   const project = 'xiaowork-homepage-v11-authunit-' + randomBytes(3).toString('hex')
   const state = path.resolve('.v11-deploy', project)

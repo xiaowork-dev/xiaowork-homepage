@@ -59,8 +59,21 @@ export async function verifyLocalRelease(plan) {
     })
     return response
   }
-  for (const route of ['/', '/projects/', '/about/', '/health.json', '/robots.txt', '/sitemap.xml'])
-    await read(route)
+  for (const route of [
+    '/',
+    '/projects/',
+    '/about/',
+    '/health.json',
+    '/robots.txt',
+    '/sitemap.xml',
+  ]) {
+    const response = await read(route)
+    if (route === '/health.json') {
+      const health = JSON.parse(response.raw)
+      assert.equal(health.service, 'xiaowork-homepage', 'Unexpected service on gateway port')
+      assert.equal(health.status, 'ok', 'Unhealthy gateway response')
+    }
+  }
   const admin = await read('/admin/')
   assert.match(admin.headers['cache-control'] ?? '', /no-store/)
   assert.match(admin.headers['x-robots-tag'] ?? '', /noindex/)

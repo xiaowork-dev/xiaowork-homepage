@@ -1,6 +1,6 @@
 {
   "name": "xiaowork-homepage",
-  "version": "1.0.0-p5a",
+  "version": "1.1.1",
   "private": true,
   "type": "module",
   "packageManager": "npm@11.19.1",
@@ -24,6 +24,7 @@
     "admin:check": "npm --prefix admin run check",
     "admin:test": "npm --prefix admin test",
     "admin:build": "npm --prefix admin run build",
+    "catalog:e2e": "node scripts/catalog-browser-test.mjs",
     "admin:e2e": "node scripts/admin-browser-test.mjs",
     "publishing:e2e": "node scripts/publishing-browser-test.mjs",
     "check": "npm run lint && npm run format:check && npm run typecheck"

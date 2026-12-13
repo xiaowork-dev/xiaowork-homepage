@@ -2,6 +2,7 @@
 import type { Project } from '~/types/project'
 import { categoryLabels, statusLabels } from '~/data/projects'
 import { assetURL } from '#shared/content'
+import { artwork } from '~/data/project-artwork'
 
 const props = withDefaults(
   defineProps<{ project: Project; headingLevel?: 2 | 3; eager?: boolean }>(),
@@ -10,6 +11,14 @@ const props = withDefaults(
     eager: false,
   },
 )
+const { saved, toggle, temporary } = useProjectBookmarks()
+const bookmarked = computed(() => saved.value.has(props.project.id))
+const illustration = computed(() =>
+  props.project.coverKind === 'placeholder' && !props.project.coverSources
+    ? artwork.get(props.project.cover)
+    : undefined,
+)
+const cover = computed(() => illustration.value?.src ?? props.project.cover)
 const coverFailure = ref(0)
 const coverImage = useTemplateRef<HTMLImageElement>('coverImage')
 function handleCoverError() {
@@ -19,12 +28,9 @@ onMounted(() => {
   // Eager images can fail before hydration attaches their error listener.
   if (coverImage.value?.complete && !coverImage.value.naturalWidth) handleCoverError()
 })
-watch(
-  () => props.project.cover,
-  () => {
-    coverFailure.value = 0
-  },
-)
+watch(cover, () => {
+  coverFailure.value = 0
+})
 </script>
 
 <template>
@@ -43,8 +49,12 @@ watch(
         />
         <img
           ref="coverImage"
-          :src="coverFailure ? assetURL('/images/projects/placeholder.svg') : project.cover"
-          :alt="coverFailure ? `${project.name} 封面暂不可用，显示占位图` : project.coverAlt"
+          :src="coverFailure ? assetURL('/images/projects/placeholder.svg') : cover"
+          :alt="
+            coverFailure
+              ? `${project.name} 封面暂不可用，显示占位图`
+              : (illustration?.alt ?? project.coverAlt)
+          "
           width="960"
           height="600"
           :loading="eager ? 'eager' : 'lazy'"
@@ -66,12 +76,18 @@ watch(
       >
     </div>
     <p class="project-summary">{{ project.summary }}</p>
+    <details
+      v-if="project.description?.trim() && project.description.trim() !== project.summary"
+      class="project-details"
+    >
+      <summary>项目详情</summary>
+      <p>{{ project.description }}</p>
+    </details>
     <ul v-if="project.techStack.length" class="project-technologies" aria-label="技术栈">
       <li v-for="technology in project.techStack" :key="technology">
         <TechTag>{{ technology }}</TechTag>
       </li>
     </ul>
-    <p v-else class="project-technologies"><TechTag>技术栈待确认</TechTag></p>
     <div class="project-footer">
       <span>{{ categoryLabels[project.category] }}</span>
       <div class="project-links">
@@ -93,12 +109,16 @@ watch(
           :aria-label="`查看源码：${project.name} GitHub（新窗口）`"
           >查看源码 <AppIcon name="arrow-up-right"
         /></a>
-        <span
-          v-if="!project.demoUrl && !project.repositoryUrl"
-          class="unavailable-link"
-          aria-disabled="true"
-          >入口待确认 <AppIcon name="arrow-up-right"
-        /></span>
+        <button
+          type="button"
+          class="text-link bookmark-button"
+          :aria-label="`收藏项目：${project.name}`"
+          :aria-pressed="bookmarked"
+          :title="temporary ? '收藏仅在当前页面会话中有效' : '收藏保存在本机浏览器'"
+          @click="toggle(project.id)"
+        >
+          <AppIcon name="bookmark" />{{ bookmarked ? '已收藏' : '收藏' }}
+        </button>
       </div>
     </div>
   </article>

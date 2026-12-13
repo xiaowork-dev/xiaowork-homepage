@@ -55,6 +55,10 @@ test('daily backup never deletes and refuses on low disk; timer runs once a day'
   const s = read('v11-backup.sh')
   assert.doesNotMatch(s, /\brm\b|find [^\n]*-delete/)
   assert.match(s, /-lt 2048/)
+  assert.match(
+    s,
+    /backup --project [^\n]+&&\s+node scripts\/v11-release-probe\.mjs "\.v11-deploy\/\$P\/current\.json"/,
+  )
   assert.match(s, /v11-release\.mjs backup --project \$P --backup \$B/)
   assert.match(read('xiaowork-homepage-v11-backup.timer'), /OnCalendar=\*-\*-\* 19:30:00 UTC/)
   assert.match(

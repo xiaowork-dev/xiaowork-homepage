@@ -13,6 +13,7 @@ export interface Project {
   slug: string
   name: string
   summary: string
+  description?: string
   cover: string
   coverAlt: string
   coverKind?: ProjectCover['coverKind']

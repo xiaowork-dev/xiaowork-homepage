@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { categoryLabels, sortedProjects } from '~/data/projects'
-import type { ProjectCategory } from '~/types/project'
-import { filterProjects, parseCatalogQuery } from '~/utils/project-catalog'
+import {
+  catalogQuery,
+  parseCatalogQuery,
+  projectCatalog,
+  searchTerm,
+} from '~/utils/project-catalog'
 import type { CatalogFilters } from '~/utils/project-catalog'
 
 useSiteSeo('projects')
 
+const { saved, temporary } = useProjectBookmarks()
 const route = useRoute()
 const router = useRouter()
 // A static HTML file is shared by every query URL. Restore query state after
@@ -27,37 +32,33 @@ watch(
 )
 
 function updateFilters(change: Partial<CatalogFilters>) {
-  const next = { ...filters.value, ...change }
-  return router.push({
-    path: '/projects',
-    query: {
-      ...(next.category !== 'all' ? { category: next.category } : {}),
-      ...(next.search.trim() ? { q: next.search.trim().slice(0, 100) } : {}),
-      ...(next.sort !== 'recommended' ? { sort: next.sort } : {}),
-    },
-  })
+  return router.push({ path: '/projects', query: catalogQuery({ ...filters.value, ...change }) })
+}
+function submitSearch() {
+  searchDraft.value = searchTerm(searchDraft.value)
+  return updateFilters({ search: searchDraft.value })
+}
+async function clearSearch() {
+  searchDraft.value = ''
+  await updateFilters({ search: '' })
+  searchInput.value?.focus()
 }
 async function resetFilters() {
   searchDraft.value = ''
-  await updateFilters({ category: 'all', search: '', sort: 'recommended' })
-  await nextTick()
+  await updateFilters(parseCatalogQuery({}))
   searchInput.value?.focus()
 }
+const catalog = computed(() => projectCatalog(sortedProjects, filters.value, saved.value))
 const categories = computed(() => [
-  { id: 'all' as const, label: '全部项目', count: sortedProjects.length },
+  { id: 'all', label: '全部项目', count: catalog.value.total },
   ...Object.entries(categoryLabels).map(([id, label]) => ({
-    id: id as ProjectCategory,
+    id,
     label,
-    count: sortedProjects.filter((project) => project.category === id).length,
+    count: catalog.value.counts.get(id) ?? 0,
   })),
 ])
-const filteredProjects = computed(() => filterProjects(sortedProjects, filters.value))
-const hasFilters = computed(
-  () =>
-    filters.value.category !== 'all' ||
-    !!filters.value.search ||
-    filters.value.sort !== 'recommended',
-)
+const hasFilters = computed(() => Object.keys(catalogQuery(filters.value)).length > 0)
+const noBookmarks = computed(() => filters.value.savedOnly && !saved.value.size)
 </script>
 
 <template>
@@ -67,7 +68,7 @@ const hasFilters = computed(
       <h1 id="projects-title" class="page-title">项目与作品</h1>
       <p class="page-introduction">从网站到应用，把想法写成作品，也把每一次探索留在这里。</p>
       <p v-if="sortedProjects.some((project) => project.isPlaceholder)" class="content-note mt-6">
-        项目资料正在整理。封面、技术栈、状态与公开入口将在确认后补充。
+        部分项目使用主题插画，技术栈和访问入口将在确认后补充。
       </p>
     </div>
     <div class="catalog-toolbar">
@@ -75,21 +76,43 @@ const hasFilters = computed(
         class="catalog-search"
         role="search"
         aria-label="搜索项目"
-        @submit.prevent="updateFilters({ search: searchDraft })"
+        @submit.prevent="submitSearch"
       >
-        <label for="project-search" class="sr-only">项目名称、简介或技术栈</label>
-        <input
-          id="project-search"
-          ref="searchInput"
-          v-model="searchDraft"
-          class="catalog-input"
-          type="search"
-          maxlength="100"
-          placeholder="搜索项目名称、简介或技术栈"
-          aria-controls="project-results"
-        />
+        <label for="project-search" class="sr-only">搜索项目名称、简介、详情或技术栈</label>
+        <div class="search-field">
+          <AppIcon name="search" />
+          <input
+            id="project-search"
+            ref="searchInput"
+            v-model="searchDraft"
+            class="catalog-input"
+            type="search"
+            maxlength="100"
+            placeholder="搜索项目或技术栈"
+            aria-controls="project-results"
+            @keydown.esc="!$event.isComposing && clearSearch()"
+          />
+          <button
+            v-if="searchDraft || filters.search"
+            type="button"
+            class="search-clear"
+            aria-label="清除搜索"
+            @click="clearSearch"
+          >
+            <AppIcon name="close" />
+          </button>
+        </div>
         <button type="submit" class="button-secondary">搜索</button>
       </form>
+      <button
+        type="button"
+        class="button-secondary bookmark-button saved-filter"
+        :aria-pressed="filters.savedOnly"
+        aria-controls="project-results"
+        @click="updateFilters({ savedOnly: !filters.savedOnly })"
+      >
+        <AppIcon name="bookmark" />只看收藏 <span>{{ saved.size }}</span>
+      </button>
       <label class="catalog-sort" for="project-sort"
         >排序
         <select
@@ -126,17 +149,20 @@ const hasFilters = computed(
           </button>
         </div>
       </fieldset>
-      <p role="status" aria-live="polite" aria-atomic="true" class="text-sm text-muted">
-        显示 {{ filteredProjects.length }} / {{ sortedProjects.length }} 个项目
+      <p role="status" aria-live="polite" aria-atomic="true" class="catalog-count">
+        显示 {{ catalog.results.length }} / {{ sortedProjects.length }} 个项目
         <span v-if="filters.search"> · 搜索“{{ filters.search }}”</span>
       </p>
       <button v-if="hasFilters" type="button" class="text-link" @click="resetFilters">
         重置筛选
       </button>
     </div>
-    <div v-if="filteredProjects.length" id="project-results" class="project-grid">
+    <p v-if="temporary" class="content-note mb-6" role="status">
+      浏览器存储不可用，收藏仅在本次浏览期间保留。
+    </p>
+    <div v-if="catalog.results.length" id="project-results" class="project-grid">
       <ProjectCard
-        v-for="(project, index) in filteredProjects"
+        v-for="(project, index) in catalog.results"
         :key="project.id"
         :project="project"
         :heading-level="2"
@@ -144,9 +170,18 @@ const hasFilters = computed(
       />
     </div>
     <div v-else id="project-results" class="empty-state">
-      <AppIcon name="layers" />
-      <h2>{{ filters.search ? '没有找到匹配的项目' : '这个分类还没有项目' }}</h2>
-      <p>试试其他关键词或分类，也可以清除筛选查看全部作品。</p>
+      <template v-if="noBookmarks">
+        <AppIcon name="bookmark" />
+        <h2>还没有收藏项目</h2>
+        <p>点击项目卡片上的“收藏”，就能在这台设备上快速找到它。</p>
+      </template>
+      <template v-else>
+        <AppIcon name="layers" />
+        <h2>
+          {{ filters.search || filters.savedOnly ? '没有找到匹配的项目' : '这个分类还没有项目' }}
+        </h2>
+        <p>试试其他关键词或分类，也可以清除筛选查看全部作品。</p>
+      </template>
       <button v-if="hasFilters" type="button" class="button-secondary mt-6" @click="resetFilters">
         查看全部项目 <AppIcon name="arrow-right" />
       </button>

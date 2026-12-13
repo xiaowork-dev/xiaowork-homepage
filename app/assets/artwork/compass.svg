@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" fill="none">
+  <title>探索 · Compass</title>
+  <defs>
+    <linearGradient id="sea" x2="1" y2="1"><stop stop-color="#244a62"/><stop offset="1" stop-color="#20203f"/></linearGradient>
+    <linearGradient id="rim" x2=".7" y2="1"><stop stop-color="#e0fbdd"/><stop offset=".6" stop-color="#9de0d2"/><stop offset="1" stop-color="#5b99b0"/></linearGradient>
+    <linearGradient id="face" x2=".5" y2="1"><stop stop-color="#275e73"/><stop offset="1" stop-color="#273657"/></linearGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.5" fill="#ace7e8" opacity=".25"/></pattern>
+  </defs>
+  <path fill="url(#sea)" d="M0 0h960v600H0z"/><path fill="url(#grid)" d="M0 0h960v600H0z"/>
+  <g transform="translate(480 300)">
+    <g stroke="#87d4da" stroke-width="2" opacity=".35">
+      <circle r="241"/><circle r="262" stroke-dasharray="2 12"/>
+      <ellipse rx="446" ry="149" transform="rotate(-16)"/><ellipse rx="405" ry="81" transform="rotate(23)"/>
+      <path d="M-480 0H480M0-300V300" stroke-dasharray="10 16"/>
+    </g>
+    <circle cx="9" cy="35" r="211" fill="#11142e" opacity=".55"/>
+    <circle cy="15" r="209" fill="#45788c" stroke="#6ca6be" stroke-width="3"/>
+    <circle r="209" fill="url(#rim)" stroke="#d3f4e7" stroke-width="3"/>
+    <circle r="186" fill="url(#face)" stroke="#31657b" stroke-width="4"/>
+    <circle r="170" stroke="#aff8e2" stroke-width="14" pathLength="360" stroke-dasharray="1 5"/>
+    <circle r="128" stroke="#8ee2d7" opacity=".32" stroke-width="2"/>
+    <path d="M0-175v37M0 138v37M-175 0h37M138 0h37" stroke="#d2f1db" stroke-width="6"/>
+    <path d="M-84-84-24-17 0-112 24-17 84-84 17-24 112 0 17 24 84 84 24 17 0 112-24 17-84 84-17 24-112 0-17-24Z" fill="#83c8cc" opacity=".48"/>
+    <g transform="rotate(36)">
+      <path d="M8-149 54 11 8 171-38 11Z" fill="#191932" opacity=".55"/>
+      <path d="M0-162 46 0H-46Z" fill="#ffa989"/><path d="M0-162V0h46Z" fill="#e77073"/>
+      <path d="M0 162 46 0H-46Z" fill="#ecf6d6"/><path d="M0 162V0h46Z" fill="#8ed0cb"/>
+    </g>
+    <circle r="29" fill="#29344e" stroke="#f5f6d2" stroke-width="4"/><circle r="12" fill="#f9cf96"/>
+  </g>
+  <g fill="#f9d6a0"><path d="M183 138q0 28 28 28-28 0-28 28 0-28-28-28 28 0 28-28M776 352q0 37 37 37-37 0-37 37 0-37-37-37 37 0 37-37"/><circle cx="137" cy="481" r="8"/><circle cx="837" cy="128" r="6"/></g>
+</svg>
